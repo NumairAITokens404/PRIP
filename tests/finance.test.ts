@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {analyze,tail,simulate,stress,validate,Holding,Market} from '../lib/finance';
+const h:Holding[]=[{symbol:'AAA.NS',name:'A',sector:'Other',amount:100},{symbol:'BBB.NS',name:'B',sector:'Other',amount:100}];
+const m:Market={dates:['2020-01-01','2020-07-01','2021-01-01'],prices:{'AAA.NS':[100,200,100],'BBB.NS':[100,100,100]},latest:{},warnings:[],fetchedAt:''};
+test('buy and hold allows weights to drift; drawdown includes initial value',()=>{const r=analyze(h,m,.06);assert.deepEqual(r.values,[200,300,200]);assert.ok(Math.abs(r.maxDD+1/3)<1e-12);assert.deepEqual(r.current,[.5,-.25])});
+test('historical tail includes fractional probability mass',()=>{const t=tail([1,2,3,4],.625);assert.equal(t.es,(4+1.5)/1.5);assert.equal(t.var,2.875)});
+test('zero-volatility Sharpe is undefined',()=>{assert.equal(analyze([h[1]],m,.06).sharpe,null)});
+test('shock accounting matches original proposal examples',()=>{const holdings=[{...h[0],amount:200000},{...h[1],amount:800000}];assert.equal(stress(holdings,{'AAA.NS':-.15}),-30000);assert.equal(stress(holdings,{'AAA.NS':-.1,'BBB.NS':-.1}),-100000)});
+test('simulation is seeded and starts at allocation total',()=>{const a=simulate(h,m,10,100,42);assert.deepEqual(a,simulate(h,m,10,100,42));assert.equal(a.bands[0].p50,200);assert.equal(a.oneDay.length,100);assert.ok(a.terminal.every(v=>v>0))});
+test('validation rejects duplicate symbols and non-positive allocations',()=>{assert.throws(()=>validate([h[0],h[0]]));assert.throws(()=>validate([{...h[0],amount:0}]))});
