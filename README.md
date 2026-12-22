@@ -1,12 +1,16 @@
 # Portfolio Risk & Intelligence Platform
 
-A Next.js / TypeScript npm application implementing the core original PRIP proposal for NSE equities and ETFs. Uses real Yahoo Finance daily historical prices through a server-only `yahoo-finance2` adapter. No synthetic market data or demo fallback.
+A portfolio analytics research application for NSE equities and ETFs, built with Next.js and TypeScript. Explore historical performance, asset correlations, Value at Risk, Expected Shortfall, simulated portfolio paths, and custom stress scenarios in one dashboard.
+
+Daily historical prices come from Yahoo Finance through a server-only `yahoo-finance2` adapter. Download failures surface as errors; the app has no synthetic market-data fallback.
 
 ## Run locally
 
 Requires Node.js 22.13+ and npm.
 
 ```sh
+git clone https://github.com/NumairAITokens404/PRIP.git
+cd PRIP
 npm install
 npm run dev
 ```
@@ -44,3 +48,7 @@ Yahoo is an unofficial public source: coverage, corporate-action quality, rate l
 - `lib/finance.ts`: UI-independent analytical engine
 - `tests/finance.test.ts`: fixed hand-calculated examples and reproducibility tests
 - `docs/methodology.md`: analytical conventions
+
+## Methodology
+
+See [the methodology guide](docs/methodology.md) for analytical conventions and assumptions. Historical results and Monte Carlo outputs describe modelled scenarios and do not guarantee future returns.
