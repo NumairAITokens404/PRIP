@@ -3,12 +3,13 @@ import {useState,useEffect} from 'react';
 import Image from 'next/image';
 import {LayoutDashboard,Wallet,ShieldCheck,GitBranch,BookOpen,ArrowUpRight,Plus,Trash2} from 'lucide-react';
 import {ResponsiveContainer,AreaChart,Area,XAxis,YAxis,CartesianGrid,Tooltip,LineChart,Line,PieChart,Pie,Cell,BarChart,Bar} from 'recharts';
+import AnalysisBreakdown from './AnalysisBreakdown';
 import FoldSend from './FoldSend';
 import HoldButton from './HoldButton';
 import AnimatedSelect from './AnimatedSelect';
 import ParticleRays from './ParticleRays';
 import BranchedMenu, { type BranchedMenuItem } from './BranchedMenu';
-import {Holding,Market,initial,analyze,tail,simulate,stress,validate} from '@/lib/finance';
+import {Holding,Market,initial,analyze,tail,simulate,stress,validate,normalTail,allocationBreakdown} from '@/lib/finance';
 const colors=['#ffac90','#82b5ee','#c3a1ed','#f0bd7e','#6cceba','#e98d9b'];
 const introductions: Record<string, string> = {
   Overview: 'Track the value of your holdings against the Nifty 50 and see how far they fell from their peak.',
@@ -33,7 +34,7 @@ const menuItems: BranchedMenuItem[] = [
   ] }
 ];
 function Metric({label,value,note}:{label:string;value:string;note:string}){return <div className="card"><div className="metric-label">{label}</div><div className="metric-value">{value}</div><span className="small">{note}</span></div>}
-export default function Home(){const [tab,setTab]=useState('Overview'),[holdings,setHoldings]=useState<Holding[]>(initial),[market,setMarket]=useState<Market|null>(null),[analyzed,setAnalyzed]=useState<Holding[]>(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[years,setYears]=useState(5),[rf,setRf]=useState(.06),[confidence,setConfidence]=useState(.95),[sim,setSim]=useState<ReturnType<typeof simulate>|null>(null),[days,setDays]=useState(252),[paths,setPaths]=useState(2000),[seed,setSeed]=useState(42),[shocks,setShocks]=useState<Record<string,number>>({}),[name,setName]=useState('My portfolio'),[saved,setSaved]=useState<Record<string,Holding[]>>({}),[message,setMessage]=useState('');
+export default function Home(){const [tab,setTab]=useState('Overview'),[holdings,setHoldings]=useState<Holding[]>(initial),[market,setMarket]=useState<Market|null>(null),[analyzed,setAnalyzed]=useState<Holding[]>(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[years,setYears]=useState(5),[rf,setRf]=useState(.06),[confidence,setConfidence]=useState<.95 | .99>(.95),[sim,setSim]=useState<ReturnType<typeof simulate>|null>(null),[days,setDays]=useState(252),[paths,setPaths]=useState(2000),[seed,setSeed]=useState(42),[shocks,setShocks]=useState<Record<string,number>>({}),[name,setName]=useState('My portfolio'),[saved,setSaved]=useState<Record<string,Holding[]>>({}),[message,setMessage]=useState('');
 useEffect(()=>{try{setSaved(JSON.parse(localStorage.getItem('prip-portfolios')||'{}'))}catch{setMessage('Saved portfolios could not be read.')}},[]);
 const result=market?analyze(analyzed,market,rf):null;
 function changeTab(nextTab: string) {
@@ -90,9 +91,9 @@ async function runSimulation() {
 const total=holdings.reduce((s,x)=>s+(Number.isFinite(x.amount)?x.amount:0),0);
 const chart=market&&result?market.dates.map((date,i)=>({date,Portfolio:result.values[i],Nifty:result.total*market.prices['^NSEI'][i]/market.prices['^NSEI'][0],drawdown:result.dd[i]*100})):[];
 const historical=result?tail(result.losses,confidence):null;
-const z=confidence===.95?1.644853626951:2.326347874041;
-const param=result?{var:result.total*(z*result.sd-result.mu),es:result.total*(result.sd*Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)/(1-confidence)-result.mu)}:null;
-const exportReport=()=>{const blob=new Blob([JSON.stringify({holdings:analyzed,market,metrics:result,confidence,historical,parametric:param},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='prip-analysis.json';a.click();URL.revokeObjectURL(url)};
+const param=result?normalTail(result.total,result.mu,result.sd,confidence):null;
+const breakdown=market?allocationBreakdown(analyzed,market):null;
+const exportReport=()=>{const blob=new Blob([JSON.stringify({holdings:analyzed,market,metrics:result,breakdown,riskFreeRate:rf,confidence,historical,parametric:param},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='prip-analysis.json';a.click();URL.revokeObjectURL(url)};
 return <div className="shell">
 <div className="workspace-rays" aria-hidden="true">
   <ParticleRays color="#ff4d3d" particleColor="#ff9270" originX={0.66} angle={0} spread={1} particleCount={16500} sparkle={1} rippleStrength={1} intro intensity={1.4}/>
@@ -131,8 +132,27 @@ return <div className="shell">
   <span className="small">{holdings.length} {holdings.length === 1 ? 'holding' : 'holdings'} · {money(total)} allocated</span>
   {tab !== 'Overview' && <button onClick={()=>changeTab('Portfolio')}>Edit portfolio</button>}
 </div>:<>
-<div className="small section">{market.dates[0]} — {market.dates.at(-1)} · {market.dates.length-1} daily returns · Retrieved {new Date(market.fetchedAt).toLocaleString()} · Results reflect the last successful run.</div>
+<section className="section">
+  <p className="small">Yahoo Finance · {market.dates[0]} to {market.dates.at(-1)} · {market.dates.length - 1} shared daily returns · Retrieved {new Date(market.fetchedAt).toLocaleString()}</p>
+  <p className="muted">{tab === 'Overview'
+    ? 'Historical buy-and-hold backtest. Holding weights drift with prices over the observed period.'
+    : tab === 'Risk analytics'
+      ? 'One-day loss estimates use the initial allocation weights throughout. Sharpe describes the drifting buy-and-hold portfolio.'
+      : 'Hypothetical shocks apply directly to the initial allocation. Monte Carlo models possible outcomes using the same starting allocation.'}</p>
+  <details className="notice">
+    <summary>Data quality and benchmark assumptions</summary>
+    {market.warnings.map(warning => <p key={warning}>{warning}</p>)}
+    {market.coverage && <div className="table-scroll"><table>
+      <thead><tr><th scope="col">Symbol</th><th scope="col">Valid dates</th><th scope="col">Outside shared dates</th><th scope="col">Invalid or missing quotes</th><th scope="col">Duplicate dates</th></tr></thead>
+      <tbody>{market.coverage.map(row => <tr key={row.symbol}>
+        <th scope="row">{row.symbol}</th><td>{row.valid}</td><td>{row.excluded}</td><td>{row.invalid}</td><td>{row.duplicates}</td>
+      </tr>)}</tbody>
+    </table></div>}
+    <p>Only dates present for every holding and the benchmark enter the analysis. Missing prices are never filled.</p>
+  </details>
+</section>
 {tab==='Overview'&&<><div className="grid four"><Metric label="Hypothetical ending value" value={money(result.values.at(-1)!)} note={`Initial investment ${money(result.total)}`}/><Metric label="Annualised growth · CAGR" value={pct(result.cagr)} note="Buy-and-hold · adjusted prices"/><Metric label="Annualised volatility" value={pct(result.vol)} note="How much daily returns fluctuate"/><Metric label="Maximum drawdown" value={pct(result.maxDD)} note="Largest historical peak-to-trough fall"/></div><div className="grid two"><div className="card"><h2>Portfolio performance</h2><span className="small">Growth of your initial allocation vs. Nifty 50 price index</span><div className="chart"><ResponsiveContainer><AreaChart data={chart}><defs><linearGradient id="growth" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#ffac90" stopOpacity={.25}/><stop offset="100%" stopColor="#ffac90" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#463535" vertical={false}/><XAxis dataKey="date" minTickGap={60} tickFormatter={v=>v.slice(0,7)}/><YAxis width={62} tickFormatter={v=>`${(v/100000).toFixed(0)}L`}/><Tooltip formatter={v=>money(Number(v))}/><Area dataKey="Nifty" stroke="#82b5ee" fill="transparent" strokeWidth={1.5}/><Area dataKey="Portfolio" stroke="#ffac90" fill="url(#growth)" strokeWidth={2}/></AreaChart></ResponsiveContainer></div><div className="legend"><span><i className="color" style={{background:colors[0]}}/>Your portfolio</span><span><i className="color" style={{background:colors[1]}}/>Nifty 50 · price only</span></div></div><div className="card"><h2>Initial allocation</h2><span className="small">Where your capital is allocated</span><div className="chart" style={{height:220}}><ResponsiveContainer><PieChart><Pie data={analyzed} dataKey="amount" nameKey="name" innerRadius={65} outerRadius={90} paddingAngle={4} stroke="none">{analyzed.map((h,i)=><Cell key={h.symbol} fill={colors[i%colors.length]}/>)}</Pie><Tooltip formatter={v=>money(Number(v))}/></PieChart></ResponsiveContainer></div>{analyzed.map((h,i)=><div key={h.symbol} style={{display:'flex',justifyContent:'space-between',margin:'12px 0'}}><span><i className="color" style={{background:colors[i%colors.length]}}/>{h.name}</span><span>{pct(result.w[i])}</span></div>)}</div></div><div className="grid equal"><div className="card"><h2>Drawdown history</h2><div className="chart" style={{height:180}}><ResponsiveContainer><AreaChart data={chart}><XAxis dataKey="date" minTickGap={80} tickFormatter={v=>v.slice(0,7)}/><YAxis tickFormatter={v=>`${v}%`}/><Tooltip formatter={v=>`${Number(v).toFixed(2)}%`}/><Area dataKey="drawdown" stroke="#e98d9b" fill="#e98d9b22"/></AreaChart></ResponsiveContainer></div></div><div className="card"><h2>Risk at a glance</h2><p className="muted">At {pct(confidence)} confidence, historical one-day VaR is <strong style={{color:'#fff1eb'}}>{money(historical!.var)}</strong>. The average loss in the worst {pct(1-confidence)} of observed scenarios is <strong style={{color:'#fff1eb'}}>{money(historical!.es)}</strong>.</p><p className="small">These are estimates for the allocation you entered, not loss limits.</p><button onClick={()=>changeTab('Risk analytics')}>Explore risk analytics <ArrowUpRight size={13}/></button></div></div></>}
+{tab === 'Overview' && breakdown && <AnalysisBreakdown breakdown={breakdown}/>}
 {tab==='Risk analytics'&&<><div className="analysis-fields section"><div className="select-field"><span>Confidence</span><AnimatedSelect label="Confidence" value={confidence} onChange={setConfidence} options={[{ value: .95, label: '95%' }, { value: .99, label: '99%' }]}/></div><label>Annual risk-free rate (%) <input type="number" min="0" max="30" value={rf*100} onChange={e=>setRf(Math.max(0,Math.min(30,+e.target.value))/100)}/></label></div><div className="grid four"><Metric label="Sharpe ratio" value={result.sharpe?.toFixed(2)??'Undefined'} note="Historical excess return per unit of risk"/><Metric label="Historical VaR · one day" value={money(historical!.var)} note={`${pct(confidence)} confidence · current weights`}/><Metric label="Expected Shortfall · one day" value={money(historical!.es)} note="Average loss in the historical tail"/><Metric label="Normal parametric VaR" value={money(param!.var)} note="Assumes normal daily returns"/></div>{result.current.length*(1-confidence)<20&&<div className="notice">Only {(result.current.length*(1-confidence)).toFixed(1)} observations contribute to this historical tail. Extreme-loss estimates have substantial sampling uncertainty.</div>}<div className="grid equal"><div className="card table-scroll"><h2>Asset correlations</h2><p className="small">+1: move together · 0: little linear relationship · −1: move oppositely</p><table className="heat"><thead><tr><th/>{analyzed.map(h=><th key={h.symbol}>{h.name}</th>)}</tr></thead><tbody>{result.correlation.map((row,i)=><tr key={i}><th>{analyzed[i].name}</th>{row.map((v,j)=><td key={j} style={{background:`rgba(255,150,117,${Math.abs(v)*.35})`}}>{v.toFixed(2)}</td>)}</tr>)}</tbody></table></div><div className="card"><h2>Model comparison · one-day INR losses</h2><table><thead><tr><th>Method</th><th>VaR</th><th>Expected shortfall</th></tr></thead><tbody><tr><td>Historical</td><td>{money(historical!.var)}</td><td>{money(historical!.es)}</td></tr><tr><td>Normal parametric</td><td>{money(param!.var)}</td><td>{money(param!.es)}</td></tr><tr><td>Monte Carlo</td><td>{sim?money(tail(sim.oneDay,confidence).var):'Run simulation'}</td><td>{sim?money(tail(sim.oneDay,confidence).es):'Run simulation'}</td></tr></tbody></table><p className="muted">Different assumptions produce different estimates. Agreement does not prove accuracy. All methods can underestimate extreme losses.</p></div></div></>}
 {tab==='Scenarios'&&<>
   <div className="scenario-layout">
@@ -190,6 +210,6 @@ return <div className="shell">
     </section>
   </div>
 {sim&&<><div className="card section"><h2>Simulated portfolio outcomes</h2><p className="small">5th, 50th and 95th percentiles across simulated paths. These are not guarantees.</p><div className="chart"><ResponsiveContainer><LineChart data={sim.bands}><CartesianGrid stroke="#463535" vertical={false}/><XAxis dataKey="day"/><YAxis width={70} tickFormatter={v=>`${(v/100000).toFixed(1)}L`}/><Tooltip formatter={v=>money(Number(v))}/><Line dataKey="p95" name="95th percentile" stroke="#82b5ee" dot={false}/><Line dataKey="p50" name="Median" stroke="#ffac90" dot={false} strokeWidth={2}/><Line dataKey="p05" name="5th percentile" stroke="#e98d9b" dot={false}/></LineChart></ResponsiveContainer></div></div><div className="card"><h2>Ending-value distribution</h2><div className="chart"><ResponsiveContainer><BarChart data={(()=>{const min=Math.min(...sim.terminal),max=Math.max(...sim.terminal),step=(max-min)/24||1;return Array.from({length:24},(_,i)=>({value:money(min+(i+.5)*step),count:sim.terminal.filter(v=>Math.min(23,Math.floor((v-min)/step))===i).length}))})()}><XAxis dataKey="value" interval={5}/><YAxis/><Tooltip/><Bar dataKey="count" fill="#ffac90" radius={[3,3,0,0]}/></BarChart></ResponsiveContainer></div></div></>}</>}
-<details className="notice"><summary>Data quality & assumptions · {market.warnings.length} notes</summary>{market.warnings.map((w,i)=><p key={i}>{w}</p>)}<p>Hypothetical buy-and-hold; adjusted returns; no costs, taxes or deposits. Last raw closing prices are available in the exported report.</p></details></>}
+</>}
 <footer className="footer">Research and education. Historical data and statistical models cannot guarantee future performance.</footer></main></div>
 }

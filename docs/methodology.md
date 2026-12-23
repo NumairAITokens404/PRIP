@@ -15,3 +15,7 @@ Stress tests are simultaneous direct arithmetic shocks applied to initial input 
 At least 60 shared price points are required; more history is preferable, especially at 99% confidence. Tail sample sizes below 20 produce a warning. All downloaded series, including the benchmark, must share dates. No missing-value imputation is performed. Positive adjusted prices are required for stocks/ETFs; the Nifty benchmark uses price-index closes. Benchmarks are not total-return matched. Staleness over five calendar days is flagged.
 
 Excluded: fees, taxes, liquidity, transaction cash flows, real-time execution, survivorship correction, fat-tailed/heteroskedastic return models, FX exposure and ETF look-through. The platform provides educational analytics rather than investment recommendations.
+
+Return contribution is each holding’s ending value minus its initial investment, divided by the portfolio’s initial total for percentage points. Contributions sum to the cumulative buy-and-hold return before rounding. Concentration groups initial weights by the entered sector labels, with no ETF look-through.
+
+The data-quality panel counts returned quote rows with invalid dates or missing, nonfinite or nonpositive prices. Duplicate valid dates keep the last valid returned quote. The alignment count measures valid dates removed because another series lacks a valid price on that date.
