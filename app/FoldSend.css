@@ -17,6 +17,7 @@
   user-select: none;
   touch-action: manipulation;
   isolation: isolate;
+  overflow: hidden;
 }
 .fold-send:focus-visible {
   outline: 1px solid color-mix(in srgb, currentColor 45%, transparent);
@@ -90,10 +91,6 @@
 
 .main .fold-send {
   text-shadow: none;
-}
-
-.card:has(.fold-send) {
-  overflow: visible;
 }
 
 @media (prefers-reduced-motion: no-preference) {
